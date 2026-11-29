@@ -43,3 +43,9 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Backend local artifacts
+backend/node_modules/
+backend/data/
+backend/uploads/
+backend/.env
