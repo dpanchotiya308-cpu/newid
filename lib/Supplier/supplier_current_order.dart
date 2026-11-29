@@ -1,119 +1,214 @@
 import 'package:flutter/material.dart';
 import '../App_Style/App_Screen_Style.dart';
-import '../Resources/supplier_header.dart';
+import '../Bussiness/business_order_details.dart';
+import '../Resources/order_filter_bar.dart';
+import '../Resources/order_list_item_card.dart';
 import '../Resources/supplier_footer.dart';
+import '../Resources/supplier_header.dart';
+import '../models/work_order.dart';
 import 'supplier_home.dart';
-import 'supplier_setting.dart';
 import 'supplier_menu.dart';
 import 'supplier_notification.dart';
+import 'supplier_setting.dart';
 
 class SupplierCurrentOrderScreen extends StatefulWidget {
-  const SupplierCurrentOrderScreen({super.key});
+  final Future<List<WorkOrder>> Function()? ordersLoader;
+
+  const SupplierCurrentOrderScreen({super.key, this.ordersLoader});
 
   @override
   State<SupplierCurrentOrderScreen> createState() =>
       _SupplierCurrentOrderScreenState();
 }
 
-class _OrderData {
-  final String id;
-  final String companyName;
-  final String material;
-  final String shape;
-  final String length;
-  final String pish;
-  final String date;
-  final String time;
-
-  _OrderData({
-    required this.id,
-    required this.companyName,
-    required this.material,
-    required this.shape,
-    required this.length,
-    required this.pish,
-    required this.date,
-    required this.time,
-  });
-}
-
 class _SupplierCurrentOrderScreenState
     extends State<SupplierCurrentOrderScreen> {
   final int _currentNavIndex = 1; // 1 = Current Order Tab Active
+  final TextEditingController _searchController = TextEditingController();
 
-  // 👈 4 orders data as per Figma Page 11
-  late List<_OrderData> _orders;
+  List<WorkOrder> _orders = [];
+  bool _isLoading = false;
+  String? _errorMessage;
+  String _searchQuery = '';
+  String _selectedStatus = 'all';
+  OrderSortOption _sortOption = OrderSortOption.newest;
 
   @override
   void initState() {
     super.initState();
-    _loadInitialOrders();
+    _loadOrders();
   }
 
-  void _loadInitialOrders() {
-    _orders = [
-      _OrderData(
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadOrders() async {
+    if (widget.ordersLoader == null) {
+      setState(() {
+        _orders = _defaultFallbackOrders();
+        _isLoading = false;
+        _errorMessage = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final fetched = await widget.ordersLoader!();
+      if (!mounted) return;
+      setState(() {
+        _orders = fetched;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Failed to load orders: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  List<WorkOrder> _defaultFallbackOrders() {
+    final baseDate = DateTime(2026, 2, 18, 11, 45);
+    return [
+      WorkOrder(
         id: '1',
+        orderNumber: '1',
         companyName: 'logo Text Here Technology Pty.Ltd',
-        material: 'En-D-20',
+        workshopName: 'Excel Machinery Pvt.Ltd',
+        materialType: 'Alloy Steel',
+        materialGrade: 'En-D-20',
         shape: 'Round',
         length: '45.32mm',
-        pish: '20',
-        date: '11/08/2015',
-        time: '11:45 AM',
+        quantity: 20,
+        createdAt: baseDate,
+        expectedCompletionDate: DateTime(2026, 2, 25),
+        productionStatus: 'material_dispatched',
+        displayDate: '11/08/2015',
+        displayTime: '11:45 AM',
       ),
-      _OrderData(
+      WorkOrder(
         id: '2',
+        orderNumber: '2',
         companyName: 'logo Text Here Technology Pty.Ltd',
-        material: 'En-D-20',
+        workshopName: 'Precision CNC Works',
+        materialType: 'Alloy Steel',
+        materialGrade: 'En-D-20',
         shape: 'Round',
         length: '45.32mm',
-        pish: '20',
-        date: '11/08/2015',
-        time: '11:45 AM',
+        quantity: 20,
+        createdAt: baseDate.subtract(const Duration(hours: 2)),
+        expectedCompletionDate: DateTime(2026, 2, 26),
+        productionStatus: 'material_received',
+        displayDate: '11/08/2015',
+        displayTime: '11:45 AM',
       ),
-      _OrderData(
+      WorkOrder(
         id: '3',
+        orderNumber: '3',
         companyName: 'logo Text Here Technology Pty.Ltd',
-        material: 'En-D-20',
+        workshopName: 'Apex Lathe Hub',
+        materialType: 'Alloy Steel',
+        materialGrade: 'En-D-20',
         shape: 'Round',
         length: '45.32mm',
-        pish: '20',
-        date: '11/08/2015',
-        time: '11:45 AM',
+        quantity: 20,
+        createdAt: baseDate.subtract(const Duration(hours: 4)),
+        expectedCompletionDate: DateTime(2026, 2, 27),
+        productionStatus: 'cutting_in_progress',
+        displayDate: '11/08/2015',
+        displayTime: '11:45 AM',
       ),
-      _OrderData(
+      WorkOrder(
         id: '4',
+        orderNumber: '4',
         companyName: 'logo Text Here Technology Pty.Ltd',
-        material: 'En-D-20',
+        workshopName: 'Prime Auto Cutters',
+        materialType: 'Alloy Steel',
+        materialGrade: 'En-D-20',
         shape: 'Round',
         length: '45.32mm',
-        pish: '20',
-        date: '11/08/2015',
-        time: '11:45 AM',
+        quantity: 20,
+        createdAt: baseDate.subtract(const Duration(hours: 6)),
+        expectedCompletionDate: DateTime(2026, 2, 28),
+        productionStatus: 'ready_for_quality_assembly',
+        displayDate: '11/08/2015',
+        displayTime: '11:45 AM',
       ),
     ];
   }
 
-  void _removeOrder(int index) {
-    final removedOrder = _orders[index];
+  List<WorkOrder> get _filteredOrders {
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = _orders.where((o) {
+      final matchesQuery = query.isEmpty ||
+          o.orderNumber.toLowerCase().contains(query) ||
+          o.companyName.toLowerCase().contains(query) ||
+          o.workshopName.toLowerCase().contains(query);
+      final matchesStatus =
+          _selectedStatus == 'all' || o.productionStatus == _selectedStatus;
+      return matchesQuery && matchesStatus;
+    }).toList();
+
+    filtered.sort((a, b) {
+      switch (_sortOption) {
+        case OrderSortOption.newest:
+          return b.createdAt.compareTo(a.createdAt);
+        case OrderSortOption.oldest:
+          return a.createdAt.compareTo(b.createdAt);
+        case OrderSortOption.status:
+          return a.statusSortWeight.compareTo(b.statusSortWeight);
+      }
+    });
+    return filtered;
+  }
+
+  void _removeOrder(WorkOrder order) {
+    final originalIndex = _orders.indexWhere((o) => o.id == order.id);
+    if (originalIndex == -1) return;
+
     setState(() {
-      _orders.removeAt(index);
+      _orders.removeAt(originalIndex);
     });
 
     ScaffoldMessenger.of(context).clearSnackBars();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Order #${removedOrder.id} removed'),
+        content: Text('Order #${order.orderNumber} removed'),
         duration: const Duration(seconds: 3),
         action: SnackBarAction(
           label: 'UNDO',
           textColor: AppColors.accentOrange,
           onPressed: () {
             setState(() {
-              _orders.insert(index, removedOrder);
+              _orders.insert(originalIndex, order);
             });
           },
+        ),
+      ),
+    );
+  }
+
+  void _openOrderDetails(WorkOrder order) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => BusinessOrderDetailsScreen(
+          orderTitle: 'Order #${order.orderNumber} Details',
+          companyName: order.companyName,
+          status: order.statusLabel.toUpperCase(),
+          orderedDate: order.displayDate,
+          materialGrade: '${order.materialType} (${order.materialGrade})',
+          tolerances: order.tolerance,
+          heatTreatment: order.heatTreatment,
         ),
       ),
     );
@@ -135,17 +230,19 @@ class _SupplierCurrentOrderScreenState
     } else if (index == 3) {
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const SupplierNotificationScreen()),
+        MaterialPageRoute(
+          builder: (context) => const SupplierNotificationScreen(),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final visibleOrders = _filteredOrders;
+
     return Scaffold(
       backgroundColor: AppColors.primaryNavy,
-
-      // 👈 1. Supplier Header (Title: "Current Order", Back Button, Menu Button)
       appBar: CustomHeader(
         title: 'Current Order',
         showBackButton: true,
@@ -168,137 +265,130 @@ class _SupplierCurrentOrderScreenState
           );
         },
       ),
-
-      // 👈 2. Body (Responsive & Scrollable)
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600), // Responsive Constraint
-            child: _orders.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.inbox_rounded,
-                          size: 64,
-                          color: AppColors.subtitleGray,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'No Current Orders',
-                          style: AppTextStyles.emptyOrderText,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () {
-                            setState(() {
-                              _loadInitialOrders();
-                            });
-                          },
-                          style: AppStyles.primaryButtonStyle,
-                          child: const Text('Reload Orders'),
-                        ),
-                      ],
-                    ),
-                  )
-                : SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-                    child: Column(
-                      children: [
-                        ListView.separated(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: _orders.length,
-                          separatorBuilder: (context, index) => const SizedBox(height: 16),
-                          itemBuilder: (context, index) {
-                            final order = _orders[index];
-                            return _buildOrderCard(order, index);
-                          },
-                        ),
-                        const SizedBox(height: 20),
-                      ],
-                    ),
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  OrderFilterBar(
+                    searchController: _searchController,
+                    selectedStatus: _selectedStatus,
+                    sortOption: _sortOption,
+                    onSearchChanged: (val) =>
+                        setState(() => _searchQuery = val),
+                    onStatusChanged: (val) =>
+                        setState(() => _selectedStatus = val),
+                    onSortChanged: (val) => setState(() => _sortOption = val),
                   ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: _buildBody(visibleOrders),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-
-      // 👈 3. Supplier Footer (Current Order Tab Active / Highlighted)
       bottomNavigationBar: CustomFooter(
-        selectedIndex: _currentNavIndex, // 1 = Current Order
+        selectedIndex: _currentNavIndex,
         onItemTapped: _onNavTapped,
       ),
     );
   }
 
-  // 👈 Current Order Card Widget as per Figma Page 11
-  Widget _buildOrderCard(_OrderData order, int index) {
-    return Container(
-      decoration: AppStyles.currentOrderCardDecoration,
-      padding: const EdgeInsets.symmetric(horizontal: 18.0, vertical: 16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top Row: Company Name (Underlined) & Close Icon (✕)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  order.companyName,
-                  style: AppTextStyles.currentOrderCompany,
-                ),
-              ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _removeOrder(index),
-                child: const Padding(
-                  padding: EdgeInsets.only(left: 8.0, bottom: 8.0),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: Colors.black,
-                  ),
-                ),
-              ),
-            ],
-          ),
+  Widget _buildBody(List<WorkOrder> visibleOrders) {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.accentOrange),
+      );
+    }
 
-          const SizedBox(height: 8),
+    if (_errorMessage != null) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 56,
+              color: Colors.redAccent,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.subtitle,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _loadOrders,
+              style: AppStyles.primaryButtonStyle,
+              child: const Text('Retry'),
+            ),
+          ],
+        ),
+      );
+    }
 
-          // Specs Line 1: Material & Shape
-          Text(
-            'Material  : - ${order.material} , ${order.shape}',
-            style: AppTextStyles.currentOrderSpecs,
-          ),
+    if (visibleOrders.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.inbox_rounded,
+              size: 64,
+              color: AppColors.subtitleGray,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'No Current Orders',
+              style: AppTextStyles.emptyOrderText,
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  _searchController.clear();
+                  _searchQuery = '';
+                  _selectedStatus = 'all';
+                });
+                _loadOrders();
+              },
+              style: AppStyles.primaryButtonStyle,
+              child: const Text('Reload Orders'),
+            ),
+          ],
+        ),
+      );
+    }
 
-          const SizedBox(height: 4),
-
-          // Specs Line 2: Length & Pish
-          Text(
-            'Length :-${order.length} , Pish:-${order.pish}',
-            style: AppTextStyles.currentOrderSpecs,
-          ),
-
-          const SizedBox(height: 12),
-
-          // Bottom Row: Date (Left) & Time (Right)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                order.date,
-                style: AppTextStyles.currentOrderDateTime,
-              ),
-              Text(
-                order.time,
-                style: AppTextStyles.currentOrderDateTime,
-              ),
-            ],
-          ),
-        ],
+    return RefreshIndicator(
+      color: AppColors.accentOrange,
+      onRefresh: _loadOrders,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        padding: const EdgeInsets.only(top: 4, bottom: 20),
+        itemCount: visibleOrders.length,
+        itemBuilder: (context, index) {
+          final order = visibleOrders[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: OrderListItemCard(
+              order: order,
+              isSupplierView: true,
+              onTap: () => _openOrderDetails(order),
+              onRemove: () => _removeOrder(order),
+            ),
+          );
+        },
       ),
     );
   }
