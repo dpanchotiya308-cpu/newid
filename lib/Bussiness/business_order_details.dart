@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_application_1/Resources/business_header.dart';
 import 'package:flutter_application_1/Resources/business_footer.dart';
 import '../App_Style/App_Screen_Style.dart';
+import '../services/api_client.dart';
+import '../services/order_service.dart';
 import 'business_home.dart';
 import 'business_menu.dart';
 import 'business_notification.dart';
@@ -9,6 +11,7 @@ import 'business_setting.dart';
 import 'business_current_order.dart';
 
 class BusinessOrderDetailsScreen extends StatefulWidget {
+  final String? orderId;
   final String orderTitle;
   final String companyName;
   final String status;
@@ -19,6 +22,7 @@ class BusinessOrderDetailsScreen extends StatefulWidget {
 
   const BusinessOrderDetailsScreen({
     super.key,
+    this.orderId,
     this.orderTitle = 'Order #1 Details',
     this.companyName = 'Tech Corp Inc.',
     this.status = 'PENDING',
@@ -65,8 +69,20 @@ class _BusinessOrderDetailsScreenState
     }
   }
 
-  void _onAcceptOrder() {
+  Future<void> _onAcceptOrder() async {
     debugPrint('Order accepted');
+    if (widget.orderId != null && ApiClient.instance.isAuthenticated) {
+      try {
+        await OrderService().acceptOrder(widget.orderId!);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to accept: $e'), backgroundColor: Colors.redAccent),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -79,8 +95,20 @@ class _BusinessOrderDetailsScreenState
     );
   }
 
-  void _onDeclineOrder() {
+  Future<void> _onDeclineOrder() async {
     debugPrint('Order declined');
+    if (widget.orderId != null && ApiClient.instance.isAuthenticated) {
+      try {
+        await OrderService().rejectOrder(widget.orderId!);
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to decline: $e'), backgroundColor: Colors.redAccent),
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
