@@ -5,6 +5,8 @@ import '../Resources/business_header.dart';
 import '../Resources/order_filter_bar.dart';
 import '../Resources/order_list_item_card.dart';
 import '../models/work_order.dart';
+import '../services/api_client.dart';
+import '../services/order_service.dart';
 import 'business_home.dart';
 import 'business_menu.dart';
 import 'business_notification.dart';
@@ -46,7 +48,12 @@ class _BusinessCurrentOrderScreenState
   }
 
   Future<void> _loadOrders() async {
-    if (widget.ordersLoader == null) {
+    final loader = widget.ordersLoader ??
+        (ApiClient.instance.isAuthenticated
+            ? () => OrderService().fetchOrders()
+            : null);
+
+    if (loader == null) {
       setState(() {
         _orders = _defaultFallbackOrders();
         _isLoading = false;
@@ -61,7 +68,7 @@ class _BusinessCurrentOrderScreenState
     });
 
     try {
-      final fetched = await widget.ordersLoader!();
+      final fetched = await loader();
       if (!mounted) return;
       setState(() {
         _orders = fetched;
@@ -201,6 +208,7 @@ class _BusinessCurrentOrderScreenState
       context,
       MaterialPageRoute(
         builder: (context) => BusinessOrderDetailsScreen(
+          orderId: order.id,
           orderTitle: 'Order #${order.orderNumber} Details',
           companyName: order.companyName,
           status: order.statusLabel.toUpperCase(),

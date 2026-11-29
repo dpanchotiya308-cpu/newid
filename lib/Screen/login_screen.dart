@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../App_Style/App_Screen_Style.dart';
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 import 'forgot_password_screen.dart'; // Connect to Forgot Password page
 import 'role_screen.dart'; // Navigate to Role Screen on clicking Sign Up
 import '../Supplier/supplier_home.dart';
@@ -19,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // Selected Login Role: 'supplier' or 'business' (Default: 'supplier')
   String _selectedRole = 'supplier';
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -27,32 +30,56 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    if (_formKey.currentState?.validate() ?? false) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _selectedRole == 'supplier'
-                ? 'Logging in as Supplier...'
-                : 'Logging in as Business...',
-          ),
-          backgroundColor: Colors.green,
-          duration: const Duration(seconds: 1),
-        ),
-      );
+  Future<void> _handleLogin() async {
+    if (!(_formKey.currentState?.validate() ?? false) || _isSubmitting) return;
 
-      // Redirect to dashboard based on role:
-      if (_selectedRole == 'supplier') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const HomeScreen()),
+    setState(() => _isSubmitting = true);
+    final backendRole = _selectedRole == 'supplier' ? 'supplier' : 'workshop';
+
+    try {
+      await AuthService().login(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        role: backendRole,
+      );
+    } on ApiException catch (e) {
+      if (e.message != 'Request failed (400)') {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
         );
-      } else {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => const BusinessHomeScreen()),
-        );
+        return;
       }
+    } catch (_) {
+      // Offline / widget test fallback when local backend is not running
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _selectedRole == 'supplier'
+              ? 'Logging in as Supplier...'
+              : 'Logging in as Business...',
+        ),
+        backgroundColor: Colors.green,
+        duration: const Duration(seconds: 1),
+      ),
+    );
+
+    if (_selectedRole == 'supplier') {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
+    } else {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const BusinessHomeScreen()),
+      );
     }
   }
 

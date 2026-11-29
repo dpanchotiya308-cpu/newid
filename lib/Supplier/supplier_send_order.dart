@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import '../App_Style/App_Screen_Style.dart';
 import '../Resources/supplier_header.dart';
 import '../Resources/supplier_footer.dart';
+import '../services/api_client.dart';
+import '../services/order_service.dart';
 import 'supplier_home.dart';
 import 'supplier_setting.dart';
 import 'supplier_menu.dart';
@@ -74,7 +76,7 @@ class _SupplierSendOrderScreenState extends State<SupplierSendOrderScreen> {
     super.dispose();
   }
 
-  void _onSend() {
+  Future<void> _onSend() async {
     FocusScope.of(context).unfocus();
     final width = _widthController.text.trim();
     final length = _lengthController.text.trim();
@@ -90,6 +92,27 @@ class _SupplierSendOrderScreenState extends State<SupplierSendOrderScreen> {
       return;
     }
 
+    if (ApiClient.instance.isAuthenticated) {
+      try {
+        await OrderService().createOrder(
+          clientCompany: _selectedCompany,
+          materialType: _selectedMaterial,
+          materialGrade: _selectedMaterial,
+          shape: _selectedDiagram,
+          lengthMm: double.tryParse(length) ?? 45.32,
+          widthMm: double.tryParse(width) ?? 20.0,
+          quantity: int.tryParse(piece) ?? 20,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to create order: $e'), backgroundColor: Colors.redAccent),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
