@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: subsetu-backend
+    runtime: node
+    rootDir: backend
+    region: singapore
+    plan: starter
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_DRIVER
+        value: postgres
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_CA_CERT
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: UPLOAD_DIR
+        value: ./uploads
