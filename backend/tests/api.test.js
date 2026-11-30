@@ -1,6 +1,13 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { DatabaseSync } = require('node:sqlite');
+
+const tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subsetu-test-uploads-'));
+process.env.UPLOAD_DIR = tempUploadDir;
+
 const { setDb } = require('../src/db/database');
 const { runMigrations } = require('../src/db/migrate');
 const { seedDemoData } = require('../src/seed/seed');
@@ -30,10 +37,15 @@ before(async () => {
 });
 
 after(async () => {
-  if (server) {
-    await new Promise((resolve) => server.close(resolve));
+  try {
+    if (server) {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    if (db) db.close();
+  } finally {
+    fs.rmSync(tempUploadDir, { recursive: true, force: true });
+    assert.equal(fs.existsSync(tempUploadDir), false);
   }
-  if (db) db.close();
 });
 
 async function api(path, { method = 'GET', token, body } = {}) {
@@ -235,5 +247,147 @@ describe('SubSetu Backend API & Database Suite', () => {
       token: supplierToken,
     });
     assert.equal(markAll.status, 200);
+  });
+
+  it('persists blueprint metadata, updates blueprint_path, and returns it in order details', async () => {
+    const bpRow = db
+      .prepare('SELECT * FROM order_blueprints WHERE order_id = ?')
+      .get(createdOrderId);
+    assert.ok(bpRow);
+    assert.equal(bpRow.file_name, 'part.pdf');
+
+    const orderRow = db
+      .prepare('SELECT blueprint_path FROM work_orders WHERE id = ?')
+      .get(createdOrderId);
+    assert.equal(orderRow.blueprint_path, bpRow.file_path);
+
+    const detailRes = await api(`/api/orders/${createdOrderId}`, { token: supplierToken });
+    assert.equal(detailRes.status, 200);
+    assert.equal(detailRes.data.order.blueprint_path, bpRow.file_path);
+    assert.equal(detailRes.data.blueprints.length, 1);
+    assert.equal(detailRes.data.blueprints[0].file_name, 'part.pdf');
+  });
+
+  it('blocks unauthorized supplier or workshop from uploading blueprint without creating files', async () => {
+    const bpDir = path.join(tempUploadDir, 'blueprints');
+    const beforeFiles = fs.existsSync(bpDir) ? fs.readdirSync(bpDir).length : 0;
+
+    // Workshop role blocked (403)
+    const workshopForm = new FormData();
+    workshopForm.append('file', new Blob(['%PDF-1.4 hack'], { type: 'application/pdf' }), 'hack.pdf');
+    const wsRes = await api(`/api/orders/${createdOrderId}/blueprint`, {
+      method: 'POST',
+      token: workshopToken,
+      body: workshopForm,
+    });
+    assert.equal(wsRes.status, 403);
+
+    // Different supplier blocked (403)
+    const otherSup = await api('/api/auth/register', {
+      method: 'POST',
+      body: {
+        email: 'othersupplier@test.com',
+        password: 'Password123',
+        role: 'supplier',
+        fullName: 'Other Supplier',
+        companyName: 'Other Auto Corp',
+      },
+    });
+    assert.equal(otherSup.status, 201);
+
+    const otherForm = new FormData();
+    otherForm.append('file', new Blob(['%PDF-1.4 other'], { type: 'application/pdf' }), 'other.pdf');
+    const otherRes = await api(`/api/orders/${createdOrderId}/blueprint`, {
+      method: 'POST',
+      token: otherSup.data.token,
+      body: otherForm,
+    });
+    assert.equal(otherRes.status, 403);
+
+    const afterFiles = fs.existsSync(bpDir) ? fs.readdirSync(bpDir).length : 0;
+    assert.equal(afterFiles, beforeFiles);
+  });
+
+  it('rejects non-PDF, spoofed PDF content, and oversized blueprint uploads without leaving files', async () => {
+    const bpDir = path.join(tempUploadDir, 'blueprints');
+    const beforeFiles = fs.existsSync(bpDir) ? fs.readdirSync(bpDir).length : 0;
+
+    // 1. Non-PDF extension and MIME
+    const txtForm = new FormData();
+    txtForm.append('file', new Blob(['plain text'], { type: 'text/plain' }), 'notes.txt');
+    const txtRes = await api(`/api/orders/${createdOrderId}/blueprint`, {
+      method: 'POST',
+      token: supplierToken,
+      body: txtForm,
+    });
+    assert.equal(txtRes.status, 400);
+
+    // 2. Spoofed .pdf extension + application/pdf MIME but non-PDF content
+    const spoofForm = new FormData();
+    spoofForm.append('file', new Blob(['NOT_A_REAL_PDF'], { type: 'application/pdf' }), 'spoof.pdf');
+    const spoofRes = await api(`/api/orders/${createdOrderId}/blueprint`, {
+      method: 'POST',
+      token: supplierToken,
+      body: spoofForm,
+    });
+    assert.equal(spoofRes.status, 400);
+
+    // 3. Oversized > 15 MB
+    const bigBuf = Buffer.alloc(15 * 1024 * 1024 + 1024, 0x41);
+    bigBuf.write('%PDF-', 0, 'ascii');
+    const bigForm = new FormData();
+    bigForm.append('file', new Blob([bigBuf], { type: 'application/pdf' }), 'huge.pdf');
+    const bigRes = await api(`/api/orders/${createdOrderId}/blueprint`, {
+      method: 'POST',
+      token: supplierToken,
+      body: bigForm,
+    });
+    assert.equal(bigRes.status, 400);
+
+    const afterFiles = fs.existsSync(bpDir) ? fs.readdirSync(bpDir).length : 0;
+    assert.equal(afterFiles, beforeFiles);
+  });
+
+  it('rolls back DB and removes newly uploaded file when DB update fails, preserving older blueprints', async () => {
+    const bpDir = path.join(tempUploadDir, 'blueprints');
+    const beforeFiles = fs.readdirSync(bpDir).length;
+    const prevOrder = db
+      .prepare('SELECT blueprint_path FROM work_orders WHERE id = ?')
+      .get(createdOrderId);
+
+    // Add a temporary trigger to force failure during work_orders UPDATE
+    db.exec(`
+      CREATE TRIGGER fail_blueprint_update
+      BEFORE UPDATE OF blueprint_path ON work_orders
+      BEGIN
+        SELECT RAISE(ABORT, 'Simulated DB failure');
+      END;
+    `);
+
+    try {
+      const form = new FormData();
+      form.append('file', new Blob(['%PDF-1.4 fail-test'], { type: 'application/pdf' }), 'fail.pdf');
+      const res = await api(`/api/orders/${createdOrderId}/blueprint`, {
+        method: 'POST',
+        token: supplierToken,
+        body: form,
+      });
+      assert.equal(res.status, 500);
+
+      // No orphaned file left on disk
+      assert.equal(fs.readdirSync(bpDir).length, beforeFiles);
+
+      // Transaction rolled back: still only 1 blueprint row and original blueprint_path preserved
+      const bpCount = db
+        .prepare('SELECT COUNT(*) AS c FROM order_blueprints WHERE order_id = ?')
+        .get(createdOrderId).c;
+      assert.equal(bpCount, 1);
+      const afterOrder = db
+        .prepare('SELECT blueprint_path FROM work_orders WHERE id = ?')
+        .get(createdOrderId);
+      assert.equal(afterOrder.blueprint_path, prevOrder.blueprint_path);
+    } finally {
+      db.exec('DROP TRIGGER IF EXISTS fail_blueprint_update;');
+    }
   });
 });
