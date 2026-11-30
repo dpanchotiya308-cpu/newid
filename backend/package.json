@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "SubSetu Operations Core REST API and Persistent SQLite Backend",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
   "scripts": {
     "start": "node src/server.js",
     "migrate": "node src/db/migrate.js",
