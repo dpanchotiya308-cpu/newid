@@ -33,6 +33,10 @@ class SupplierDataStore {
       companyName: companyName ?? prev.companyName,
     );
   }
+
+  static void reset() {
+    current.value = SupplierProfileData();
+  }
 }
 
 /// Business Profile Data Model & Global State Store
@@ -71,5 +75,9 @@ class BusinessDataStore {
       phone: phone ?? prev.phone,
       machineCapabilities: machineCapabilities ?? Set.from(prev.machineCapabilities),
     );
+  }
+
+  static void reset() {
+    current.value = BusinessProfileData();
   }
 }
