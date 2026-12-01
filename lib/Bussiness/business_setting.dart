@@ -7,6 +7,7 @@ import '../App_Style/App_Screen_Style.dart';
 import 'business_about_us.dart';
 import 'business_contact_us.dart';
 import '../Screen/login_screen.dart';
+import '../services/auth_service.dart';
 import "./business_home.dart"; // 👈 Business Home Page Import
 import 'business_notification.dart';
 import 'business_current_order.dart';
@@ -74,8 +75,10 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
             ElevatedButton(
               style: AppStyles.dialogConfirmButtonStyle,
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext); // Close dialog
+                await AuthService().logout();
+                if (!context.mounted) return;
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(builder: (context) => const LoginScreen()),

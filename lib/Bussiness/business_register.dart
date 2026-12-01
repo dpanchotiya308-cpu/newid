@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/Bussiness/business_home.dart';
 import '../App_Style/App_Screen_Style.dart';
-import '../Resources/profile_data_store.dart';
 import '../Screen/role_screen.dart'; // 👈 1. Role Screen import for Back button
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 
 class BusinessRegisterScreen extends StatefulWidget {
   const BusinessRegisterScreen({super.key});
@@ -21,6 +22,7 @@ class _BusinessRegisterScreenState extends State<BusinessRegisterScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
 
   // 👈 Machine Capabilities Tags list
   final List<String> _allCapabilities = [
@@ -43,46 +45,68 @@ class _BusinessRegisterScreenState extends State<BusinessRegisterScreen> {
     super.dispose();
   }
 
-  // 👈 Redirects to Home Page on clicking Submit button
-  void _handleSubmit() {
-    // Close keyboard
+  // 👈 Registers Business account via backend API and redirects to Business Home Page
+  Future<void> _handleSubmit() async {
     FocusScope.of(context).unfocus();
 
-    if (_formKey.currentState?.validate() ?? false) {
-      if (_selectedCapabilities.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Please select at least one machine capability!'),
-            backgroundColor: Colors.orangeAccent,
-          ),
-        );
-        return;
-      }
+    if (!(_formKey.currentState?.validate() ?? false) || _isSubmitting) return;
 
-      // 👈 Save registered details to Global Store so Business Profile Page displays them
-      BusinessDataStore.update(
-        workshopName: _shopNameController.text.trim(),
-        ownerName: _ownerNameController.text.trim(),
-        email: _emailController.text.trim(),
-        machineCapabilities: Set.from(_selectedCapabilities),
-      );
-
-      // Success SnackBar
+    if (_selectedCapabilities.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Business Profile Created Successfully!'),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 1),
+          content: Text('Please select at least one machine capability!'),
+          backgroundColor: Colors.orangeAccent,
         ),
       );
-
-      // 👈 Navigate to Business Home Page
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (context) => const BusinessHomeScreen()),
-        (route) => false,
-      );
+      return;
     }
+
+    setState(() => _isSubmitting = true);
+    try {
+      await AuthService().register(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        role: 'workshop',
+        fullName: _ownerNameController.text.trim(),
+        workshopName: _shopNameController.text.trim(),
+        ownerName: _ownerNameController.text.trim(),
+        machineCapabilities: _selectedCapabilities.toList(),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+      );
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Registration failed: $e'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Business Profile Created Successfully!'),
+        backgroundColor: Colors.green,
+        duration: Duration(seconds: 1),
+      ),
+    );
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const BusinessHomeScreen()),
+      (route) => false,
+    );
   }
 
   @override

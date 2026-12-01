@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_application_1/Supplier/supplier_home.dart';
 import '../App_Style/App_Screen_Style.dart';
-import '../Resources/profile_data_store.dart';
 import '../Screen/role_screen.dart'; // Select Role Screen Import
 import '../Screen/login_screen.dart'; // Login Screen Import
+import '../services/api_client.dart';
+import '../services/auth_service.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -26,6 +27,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   // Password Visibility States
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _isSubmitting = false;
 
   @override
   void dispose() {
@@ -38,32 +40,57 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  // 👈 2. Redirects to Settings Page on clicking Register / Submit button
-  void _handleSubmit() {
-    if (_formKey.currentState?.validate() ?? false) {
-      // 👈 Save registered details to Global Store so Profile Page shows them
-      SupplierDataStore.update(
-        fullName: _fullNameController.text.trim(),
+  // Registers Supplier account via backend API and redirects to Supplier Home Page
+  Future<void> _handleSubmit() async {
+    FocusScope.of(context).unfocus();
+
+    if (!(_formKey.currentState?.validate() ?? false) || _isSubmitting) return;
+
+    setState(() => _isSubmitting = true);
+    try {
+      await AuthService().register(
         email: _emailController.text.trim(),
-        phoneNumber: _phoneController.text.trim(),
+        password: _passwordController.text,
+        role: 'supplier',
+        fullName: _fullNameController.text.trim(),
+        phone: _phoneController.text.trim(),
         companyName: _companyController.text.trim(),
       );
-
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account Created Successfully!'),
-          backgroundColor: Colors.green,
+        SnackBar(content: Text(e.message), backgroundColor: Colors.redAccent),
+      );
+      return;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Registration failed: $e'),
+          backgroundColor: Colors.redAccent,
         ),
       );
-
-      // Redirect to Home page:
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => const HomeScreen(),
-        ),
-      );
+      return;
     }
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Account Created Successfully!'),
+        backgroundColor: Colors.green,
+      ),
+    );
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const HomeScreen(),
+      ),
+    );
   }
 
   @override

@@ -5,6 +5,7 @@ import 'supplier_help&support_screen.dart';
 import 'supplier_about_us.dart';
 import 'supplier_contact_us.dart';
 import '../Screen/login_screen.dart';
+import '../services/auth_service.dart';
 import 'supplier_change_password_screen.dart';
 import 'supplier_notification.dart';
 import 'supplier_current_order.dart';
@@ -73,8 +74,10 @@ class _SettingScreenState extends State<SettingScreen> {
             ),
             ElevatedButton(
               style: AppStyles.dialogConfirmButtonStyle,
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext); // Close dialog
+                await AuthService().logout();
+                if (!context.mounted) return;
                 Navigator.pushAndRemoveUntil(
                   context,
                   MaterialPageRoute(builder: (context) => const LoginScreen()),

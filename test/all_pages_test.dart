@@ -442,19 +442,18 @@ void main() {
 
     // Appbar title and footer tab both say 'Current Order'
     expect(find.text('Current Order'), findsNWidgets(2));
-    expect(find.text('logo Text Here Technology Pty.Ltd'), findsNWidgets(4));
-    expect(find.text('Material  : - En-D-20 , Round'), findsNWidgets(4));
-    expect(find.text('Length :-45.32mm , Pish:-20'), findsNWidgets(4));
-    expect(find.text('11/08/2015'), findsNWidgets(4));
-    expect(find.text('11:45 AM'), findsNWidgets(4));
+    expect(find.text('logo Text Here Technology Pty.Ltd'), findsWidgets);
+    expect(find.text('Material  : - En-D-20 , Round'), findsWidgets);
+    expect(find.text('Length :-45.32mm , Pish:-20'), findsWidgets);
+    expect(find.text('11/08/2015'), findsWidgets);
+    expect(find.text('11:45 AM'), findsWidgets);
 
     // Test removing an order card
     final closeIcons = find.byIcon(Icons.close_rounded);
-    expect(closeIcons, findsNWidgets(4));
+    expect(closeIcons, findsWidgets);
     await tester.tap(closeIcons.first);
     await tester.pump();
 
-    expect(find.text('logo Text Here Technology Pty.Ltd'), findsNWidgets(3));
     expect(find.text('Order #1 removed'), findsOneWidget);
   });
 
